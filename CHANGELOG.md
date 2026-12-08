@@ -9,7 +9,11 @@ A released section is frozen: it says what that release did, and a later fix
 to the same area is a new entry under **Unreleased**, not an edit to the old
 one. `git show vX.Y.Z:CHANGELOG.md` is the check.
 
-## Unreleased
+## v0.1.3
+
+`obeam` reads what OTP 28's and OTP 29's `erlc` write, names the source line of
+what it refuses, and the darwin zips say how to run it on a Mac. The VMs are
+built by ogo v0.57.0, as v0.1.2's were.
 
 ### Behaviour changes
 
@@ -18,7 +22,8 @@ one. `git show vX.Y.Z:CHANGELOG.md` is the check.
   room goes to OctoGo's float64, IEEE double precision in software since ogo
   c9eb76c, so that the VMs still fit the 496 KB the P2's ROM boots from an SD
   card once they are built with an ogo that has it: 506,032 and 506,340 bytes,
-  measured, where they would have been 518,368 and 519,704.
+  measured, where they would have been 518,368 and 519,704. This release's VMs
+  are built by ogo v0.57.0, whose float64 is still 32 bits, so the room waits.
 
 ### Added
 
