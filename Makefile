@@ -8,6 +8,7 @@ ERLCFLAGS  = +deterministic
 
 ERLS  = $(wildcard erl/*.erl) $(wildcard erl/shim/*.erl)
 BEAMS = $(ERLS:.erl=.beam)
+TESTBEAMS = $(patsubst %.erl,%.beam,$(wildcard internal/pack/testdata/*.erl))
 
 comma := ,
 empty :=
@@ -120,11 +121,15 @@ run: demo.binary
 release:
 	DEMO_MODULES="$(DEMO_MODULES)" scripts/release.sh $(VERSION)
 
-# beam compiles the corpus with OTP 27's erlc. The .beam files are committed,
-# so this is needed only after a .erl file changes.
-beam: $(BEAMS)
+# beam compiles the corpus with OTP 27's erlc, and the packer's test modules,
+# which stats leaves out. The .beam files are committed, so this is needed
+# only after a .erl file changes.
+beam: $(BEAMS) $(TESTBEAMS)
 
 erl/%.beam: erl/%.erl
+	$(ERLC) $(ERLCFLAGS) -o $(@D) $<
+
+internal/pack/testdata/%.beam: internal/pack/testdata/%.erl
 	$(ERLC) $(ERLCFLAGS) -o $(@D) $<
 
 # exbeam compiles the Elixir corpus, ex/*.ex, with elixirc, and the shims,

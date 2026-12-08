@@ -25,7 +25,9 @@ Three things, two of them programs:
   board. Everything that can be decided before the board runs is decided
   here: atoms are numbered, labels and imports resolved, literals laid out in
   the board's own term format, unreachable functions dropped, and anything the
-  board cannot run refused by name, with the module, function and line.
+  board cannot run refused by name, with the module and the function; a
+  refusal of an instruction begins with its source line, `fib.erl:9:`, as a
+  compiler's message does.
 - **The board program, in OctoGo**, in `board/`, under the `ogo.mod` at the
   repository's root (at the root itself, as p2-11's is, until the Go command
   took the root on 2026-10-17). `main` starts a scheduler on each of seven
@@ -368,10 +370,11 @@ is searched only when a crash is printed, so that the board says what Erlang
 says, `** exception error: an error occurred when evaluating an arithmetic
 expression` and `in function fib:fib/1 (fib.erl, line 9)`, at no cost to a
 program that does not crash; `-lines=false` leaves the table out of a tight
-image. It refuses, by name and place: an opcode the VM does
-not implement, an external call to a function neither a BIF nor in the image,
-a literal the board cannot hold, and the bit syntax, maps and bignums until
-they are done.
+image. It refuses, by name and place, the place of an instruction being the
+source file and line of the last `line` instruction before it, where the
+`.beam` file has one: an opcode the VM does not implement, an external call
+to a function neither a BIF nor in the image, a literal the board cannot
+hold, and the bit syntax, maps and bignums until they are done.
 
 A VM binary's arena begins with a mark: four longs found nowhere else in the
 binary, then the arena's length and the VM's `TableID`, the initializer of

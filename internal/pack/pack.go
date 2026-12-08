@@ -511,8 +511,13 @@ func (p *packer) emitFunction(fn *function) {
 		exported = 1 << 8
 	}
 	p.img.Funcs = append(p.img.Funcs, 0, uint32(p.atom(fn.key.module)), uint32(p.atom(fn.key.name)), uint32(fn.key.arity)|exported)
+	// at is the source line of the instructions that follow, from the last
+	// line instruction, so that a refusal begins with file:line, as a
+	// compiler's message does; with none known it begins with the .beam
+	// file's name.
+	at := f.Name
 	where := func(in beam.Instr) string {
-		return fmt.Sprintf("%s: %s, %s at code offset %d", f.Name, fn.key, in.Op, in.Offset)
+		return fmt.Sprintf("%s: %s, %s at code offset %d", at, fn.key, in.Op, in.Offset)
 	}
 	for i, in := range fn.fn.Instrs {
 		switch in.Op {
@@ -527,15 +532,18 @@ func (p *packer) emitFunction(fn *function) {
 			}
 			continue
 		case beam.OpLine:
-			if p.opts.Lines {
-				if file, line, ok := f.Lines.Location(in.Args[0].Val); ok {
-					off := uint32(len(p.img.Code))
-					n := len(p.img.Lines)
-					if n >= 3 && p.img.Lines[n-3] == off {
-						p.img.Lines = p.img.Lines[:n-3]
-					}
-					p.img.Lines = append(p.img.Lines, off, uint32(p.fileIndex(file)), uint32(line))
+			file, line, ok := f.Lines.Location(in.Args[0].Val)
+			at = f.Name
+			if ok {
+				at = fmt.Sprintf("%s:%d", file, line)
+			}
+			if p.opts.Lines && ok {
+				off := uint32(len(p.img.Code))
+				n := len(p.img.Lines)
+				if n >= 3 && p.img.Lines[n-3] == off {
+					p.img.Lines = p.img.Lines[:n-3]
 				}
+				p.img.Lines = append(p.img.Lines, off, uint32(p.fileIndex(file)), uint32(line))
 			}
 			continue
 		case beam.OpIntCodeEnd:

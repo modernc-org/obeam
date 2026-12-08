@@ -20,6 +20,13 @@ one. `git show vX.Y.Z:CHANGELOG.md` is the check.
   card once they are built with an ogo that has it: 506,032 and 506,340 bytes,
   measured, where they would have been 518,368 and 519,704.
 
+### Changed
+
+- **A refusal names the source line**: what `obeam` refuses of an instruction
+  begins with the file and line of the call, `greet.erl:5:`, as a compiler's
+  message does. Until now it began with the `.beam` file's name, and the code
+  offset was all it said of the place, though the README said it named the line.
+
 ## v0.1.2
 
 The first release. v0.1.0 and v0.1.1 were tagged but withdrawn before they

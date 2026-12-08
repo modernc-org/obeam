@@ -103,10 +103,10 @@ of another OTP release may use an instruction OctoBeam does not know yet, and
    exported function of no arguments. A program of several modules is named
    whole: `obeam run main.beam util.beam`, or `obeam run -entry main:main/0
    *.beam`. What a program reaches of OTP that the VM does not have is refused
-   by name:
+   by name, at the source line that calls it, before anything runs:
 
    ```
-   obeam: greet.beam: greet:main/0, call_ext at code offset 26: calls ets:new/2, which is no BIF and no function of the modules packed
+   obeam: greet.erl:5: greet:main/0, call_ext at code offset 26: calls ets:new/2, which is no BIF and no function of the modules packed
    ```
 
 5. **Elixir** works the same way: `elixirc hello.ex` writes
