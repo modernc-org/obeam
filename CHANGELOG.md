@@ -20,6 +20,17 @@ one. `git show vX.Y.Z:CHANGELOG.md` is the check.
   card once they are built with an ogo that has it: 506,032 and 506,340 bytes,
   measured, where they would have been 518,368 and 519,704.
 
+### Added
+
+- **OTP 28 and 29**: `obeam` reads the `.beam` files their `erlc` writes, whose
+  atom table and literal table changed in OTP 28. `obeam` 0.1.2 refused every
+  one of them, with "a long-atom table, which this reader does not know". The
+  instructions are still OTP 27's: a module that uses what OTP 29 added,
+  `bif3` or the native records' instructions, is refused by name.
+- **The Mac**: the darwin zips' README.txt says how to run an `obeam` macOS
+  refuses, a download from a browser not being notarized by Apple:
+  `xattr -d com.apple.quarantine obeam`.
+
 ### Changed
 
 - **A refusal names the source line**: what `obeam` refuses of an instruction

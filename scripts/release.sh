@@ -75,6 +75,18 @@ for t in $TARGETS; do
 	done
 	cp ex/*.ex "$stage/examples/demo/"
 
+	macnote=
+	if [ "$goos" = darwin ]; then
+		macnote='
+On a Mac: macOS refuses to run a program downloaded with a browser that Apple
+has not notarized, and obeam is not. Before running it the first time, in the
+directory you unzipped it into:
+  xattr -d com.apple.quarantine obeam
+If you ran it first and macOS showed a dialog, close it with Done and do the
+same.
+'
+	fi
+
 	cat > "$stage/README.txt" <<TXT
 obeam $VERSION -- $goos/$goarch (preview)
 
@@ -82,9 +94,9 @@ OctoBeam is a BEAM, the Erlang virtual machine, for the Parallax Propeller 2:
 the modules Erlang's and Elixir's compilers write, run with a scheduler on each
 of seven of the P2's eight cogs. This one file is all of it: it carries the VM,
 built for the P2, and a P2 loader, so there is nothing to install -- run it from
-anywhere. To compile programs of your own you need Erlang/OTP 27's erlc (or
-Elixir's elixirc); obeam reads the .beam files they write.
-
+anywhere. To compile programs of your own you need Erlang/OTP's erlc, of OTP
+27, 28 or 29 (or Elixir's elixirc); obeam reads the .beam files they write.
+$macnote
 Quick start, with a P2 board on a USB port:
   ./$bin run examples/hello.beam          # put it into the VM, load it, show what it prints
                                           # (Ctrl-] or Ctrl-Z leaves the terminal)

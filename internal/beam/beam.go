@@ -8,9 +8,10 @@
 // obeam command, and will be the front of the packer that makes an image for
 // the board.
 //
-// It reads what Erlang/OTP 27 writes; GenopTag names the genop.tab its opcode
-// table is generated from. A file a later release wrote is read as long as it
-// uses no opcode the table lacks, and refused by name where it does.
+// It reads what Erlang/OTP 27, 28 and 29 write; GenopTag names the genop.tab
+// its opcode table is generated from, 27's. A file a later release wrote is
+// read as long as it uses no opcode the table lacks, and refused by name
+// where it does.
 package beam
 
 import (
@@ -280,13 +281,19 @@ func (f *File) read(data []byte) error {
 	return nil
 }
 
+// readAtoms reads the atom table: a count, then each atom's length and its
+// bytes. OTP 27 writes the length as a byte. OTP 28 and later, unless told
+// no_long_atoms, write the count negated and the length as an unsigned operand
+// of the compact term encoding, so that an atom of 255 characters may take up
+// to 1,020 bytes.
 func (f *File) readAtoms(c []byte, utf8 bool) error {
 	if len(c) < 4 {
 		return errors.New("shorter than its count")
 	}
 	n := be32(c)
-	if int32(n) < 0 {
-		return fmt.Errorf("a count of %d: a long-atom table, which this reader does not know", int32(n))
+	long := int32(n) < 0
+	if long {
+		n = uint32(-int32(n))
 	}
 	if n == 0 {
 		return errors.New("no atoms, so no module name")
@@ -297,9 +304,19 @@ func (f *File) readAtoms(c []byte, utf8 bool) error {
 		if p >= len(c) {
 			return fmt.Errorf("atom %d: the chunk ends", i)
 		}
-		l := int(c[p])
-		p++
-		if p+l > len(c) {
+		var l int
+		if long {
+			d := decoder{b: c, pos: p}
+			v, err := d.uint()
+			if err != nil {
+				return fmt.Errorf("atom %d: %w", i, err)
+			}
+			l, p = int(v), d.pos
+		} else {
+			l = int(c[p])
+			p++
+		}
+		if l < 0 || p+l > len(c) {
 			return fmt.Errorf("atom %d of %d bytes: the chunk ends", i, l)
 		}
 		s := c[p : p+l]
@@ -454,21 +471,27 @@ func tableCount(c []byte, size int) (int, error) {
 	return n, nil
 }
 
+// readLiterals reads the literal table: a size, then a count and each
+// literal's length and external term format. OTP 27 compresses all but the
+// size with zlib, the size being the uncompressed one. OTP 28 and later,
+// unless told compressed_literals, do not compress, and write a size of 0.
 func (f *File) readLiterals(c []byte) error {
 	if len(c) < 4 {
 		return errors.New("shorter than its size")
 	}
 	size := int(be32(c))
-	zr, err := zlib.NewReader(bytes.NewReader(c[4:]))
-	if err != nil {
-		return err
-	}
-	data, err := io.ReadAll(io.LimitReader(zr, int64(size)+1))
-	if err != nil {
-		return err
-	}
-	if len(data) != size {
-		return fmt.Errorf("%d bytes uncompressed, %d announced", len(data), size)
+	data := c[4:]
+	if size != 0 {
+		zr, err := zlib.NewReader(bytes.NewReader(data))
+		if err != nil {
+			return err
+		}
+		if data, err = io.ReadAll(io.LimitReader(zr, int64(size)+1)); err != nil {
+			return err
+		}
+		if len(data) != size {
+			return fmt.Errorf("%d bytes uncompressed, %d announced", len(data), size)
+		}
 	}
 	if len(data) < 4 {
 		return errors.New("shorter than its count")

@@ -133,7 +133,12 @@ published by an agent unless the user asks. The files:
   (p2-11's `sd` and `fat` packages). The board decodes nothing. It refuses an opcode or BIF it does not
   implement, by name, with module, function and line.
 - **Erlang first, OTP 27 pinned**, the opcode table generated from
-  `lib/compiler/src/genop.tab`. Elixir, bitstrings, maps, bignums, hot loading
+  `lib/compiler/src/genop.tab`. Since 2026-12-08, at the user's word, the
+  reader also takes what OTP 28 and 29 write (a negated atom count with
+  compact-encoded lengths, a literal table not compressed, size 0;
+  `TestNewerOTP`), the opcode table staying 27's: the corpus compiled by OTP
+  28.5 and 29.1 packed, the twin agreed with each one's `erl`, and the board
+  printed the demo compiled by 29.1 as by 27. Elixir, bitstrings, maps, bignums, hot loading
   and tracing are out of version 1. Floats are the board's 32-bit floats.
 - **Terms are tagged `uint32`s** with the boxed pointer an index into
   package-level arena arrays; each process has a heap block with a Cheney

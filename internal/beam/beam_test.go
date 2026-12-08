@@ -10,6 +10,7 @@ import (
 	"math/big"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -31,105 +32,152 @@ func corpus(t *testing.T) []string {
 
 func TestCorpus(t *testing.T) {
 	for _, path := range corpus(t) {
-		t.Run(filepath.Base(path), func(t *testing.T) {
-			f, err := ReadFile(path)
-			if err != nil {
-				t.Fatal(err)
+		t.Run(filepath.Base(path), func(t *testing.T) { checkFile(t, path) })
+	}
+}
+
+// checkFile reads a module and holds what it read to itself: the name, the
+// functions and labels the code header counts, the exports, every operand's
+// import, literal, atom, label and line, and the listing.
+func checkFile(t *testing.T, path string) *File {
+	t.Helper()
+	f, err := ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := strings.TrimSuffix(filepath.Base(path), ".beam"); f.Module != want {
+		t.Errorf("module %q, want %q", f.Module, want)
+	}
+	fns, err := f.Functions()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fns) != int(f.Code.FunctionCount) {
+		t.Errorf("%d functions, the header says %d", len(fns), f.Code.FunctionCount)
+	}
+	labels := map[int64]bool{}
+	for _, in := range f.Code.Instrs {
+		if in.Op == OpLabel {
+			l := in.Args[0].Val
+			if labels[l] {
+				t.Errorf("label %d twice", l)
 			}
-			if want := strings.TrimSuffix(filepath.Base(path), ".beam"); f.Module != want {
-				t.Errorf("module %q, want %q", f.Module, want)
+			if l <= 0 || l >= int64(f.Code.LabelCount) {
+				t.Errorf("label %d outside 1..%d", l, f.Code.LabelCount-1)
 			}
-			fns, err := f.Functions()
-			if err != nil {
-				t.Fatal(err)
+			labels[l] = true
+		}
+	}
+	if len(labels) != int(f.Code.LabelCount)-1 {
+		t.Errorf("%d labels, the header says %d", len(labels), f.Code.LabelCount-1)
+	}
+	entries := map[string]int{}
+	for _, fn := range fns {
+		entries[fmt.Sprintf("%s/%d", fn.Name, fn.Arity)] = fn.Entry
+	}
+	for _, e := range f.Exports {
+		key := fmt.Sprintf("%s/%d", e.Name, e.Arity)
+		if entry, ok := entries[key]; !ok {
+			t.Errorf("export %s is no function", key)
+		} else if entry != e.Label {
+			t.Errorf("export %s at label %d, its function begins at %d", key, e.Label, entry)
+		}
+	}
+	for _, in := range f.Code.Instrs {
+		if imp := importOperand(in.Op); imp >= 0 {
+			if _, ok := f.Import(in); !ok {
+				t.Errorf("%s at %d: import %v not in the table of %d", in.Op, in.Offset, in.Args[imp], len(f.Imports))
 			}
-			if len(fns) != int(f.Code.FunctionCount) {
-				t.Errorf("%d functions, the header says %d", len(fns), f.Code.FunctionCount)
+		}
+		var check func(a Arg)
+		check = func(a Arg) {
+			switch a.Kind {
+			case ArgLiteral:
+				if a.Val < 0 || a.Val >= int64(len(f.Literals)) {
+					t.Errorf("%s at %d: literal %d of %d", in.Op, in.Offset, a.Val, len(f.Literals))
+				}
+			case ArgAtom:
+				if _, err := f.atom(a.Val); err != nil {
+					t.Errorf("%s at %d: %v", in.Op, in.Offset, err)
+				}
+			case ArgF:
+				if a.Val != 0 && !labels[a.Val] {
+					t.Errorf("%s at %d: label %d does not exist", in.Op, in.Offset, a.Val)
+				}
+			case ArgList:
+				for _, e := range a.List {
+					check(e)
+				}
 			}
-			labels := map[int64]bool{}
-			for _, in := range f.Code.Instrs {
-				if in.Op == OpLabel {
-					l := in.Args[0].Val
-					if labels[l] {
-						t.Errorf("label %d twice", l)
+		}
+		for _, a := range in.Args {
+			check(a)
+		}
+		if in.Op == OpLine {
+			if _, _, ok := f.Lines.Location(in.Args[0].Val); !ok && in.Args[0].Val != 0 {
+				t.Errorf("line %d has no location", in.Args[0].Val)
+			}
+		}
+		if s := f.Format(in); !strings.HasPrefix(s, "{") || !strings.HasSuffix(s, "}") {
+			t.Errorf("Format: %q", s)
+		}
+	}
+	if f.Lines != nil {
+		n := 0
+		for _, in := range f.Code.Instrs {
+			if in.Op == OpLine {
+				n++
+			}
+		}
+		if n != int(f.Lines.Count) {
+			t.Errorf("%d line instructions, the Line chunk says %d", n, f.Lines.Count)
+		}
+	}
+	var buf bytes.Buffer
+	if err := f.WriteListing(&buf); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(buf.String(), "{function, module_info, 0, ") {
+		t.Errorf("listing has no module_info/0:\n%s", buf.String())
+	}
+	return f
+}
+
+// TestNewerOTP reads testdata/newer.erl as OTP 28's and OTP 29's erlc wrote
+// it: an atom table with the count negated and the lengths in the compact
+// term encoding, holding an atom of 400 bytes, which OTP 27's cannot, and a
+// literal table that is not compressed.
+func TestNewerOTP(t *testing.T) {
+	long := strings.Repeat("\u0159", 200)
+	lits := []string{
+		`"~w~n~w~n"`,
+		`[{point,3,-4},<<"bytes">>,2.5,"a string",-123456789012345678901234567890,#{a => 1,b => [x,y]}]`,
+	}
+	for _, otp := range []string{"otp28", "otp29"} {
+		t.Run(otp, func(t *testing.T) {
+			f := checkFile(t, filepath.Join("testdata", otp, "newer.beam"))
+			if !slices.Contains(f.Atoms, long) {
+				t.Errorf("no atom of %d bytes among %q", len(long), f.Atoms)
+			}
+			for _, c := range f.Chunks {
+				switch c.ID {
+				case "AtU8":
+					if n := int32(be32(c.Data)); n >= 0 {
+						t.Errorf("AtU8: a count of %d, not negated", n)
 					}
-					if l <= 0 || l >= int64(f.Code.LabelCount) {
-						t.Errorf("label %d outside 1..%d", l, f.Code.LabelCount-1)
-					}
-					labels[l] = true
-				}
-			}
-			if len(labels) != int(f.Code.LabelCount)-1 {
-				t.Errorf("%d labels, the header says %d", len(labels), f.Code.LabelCount-1)
-			}
-			entries := map[string]int{}
-			for _, fn := range fns {
-				entries[fmt.Sprintf("%s/%d", fn.Name, fn.Arity)] = fn.Entry
-			}
-			for _, e := range f.Exports {
-				key := fmt.Sprintf("%s/%d", e.Name, e.Arity)
-				if entry, ok := entries[key]; !ok {
-					t.Errorf("export %s is no function", key)
-				} else if entry != e.Label {
-					t.Errorf("export %s at label %d, its function begins at %d", key, e.Label, entry)
-				}
-			}
-			for _, in := range f.Code.Instrs {
-				if imp := importOperand(in.Op); imp >= 0 {
-					if _, ok := f.Import(in); !ok {
-						t.Errorf("%s at %d: import %v not in the table of %d", in.Op, in.Offset, in.Args[imp], len(f.Imports))
+				case "LitT":
+					if n := be32(c.Data); n != 0 {
+						t.Errorf("LitT: a size of %d, compressed", n)
 					}
 				}
-				var check func(a Arg)
-				check = func(a Arg) {
-					switch a.Kind {
-					case ArgLiteral:
-						if a.Val < 0 || a.Val >= int64(len(f.Literals)) {
-							t.Errorf("%s at %d: literal %d of %d", in.Op, in.Offset, a.Val, len(f.Literals))
-						}
-					case ArgAtom:
-						if _, err := f.atom(a.Val); err != nil {
-							t.Errorf("%s at %d: %v", in.Op, in.Offset, err)
-						}
-					case ArgF:
-						if a.Val != 0 && !labels[a.Val] {
-							t.Errorf("%s at %d: label %d does not exist", in.Op, in.Offset, a.Val)
-						}
-					case ArgList:
-						for _, e := range a.List {
-							check(e)
-						}
-					}
-				}
-				for _, a := range in.Args {
-					check(a)
-				}
-				if in.Op == OpLine {
-					if _, _, ok := f.Lines.Location(in.Args[0].Val); !ok && in.Args[0].Val != 0 {
-						t.Errorf("line %d has no location", in.Args[0].Val)
-					}
-				}
-				if s := f.Format(in); !strings.HasPrefix(s, "{") || !strings.HasSuffix(s, "}") {
-					t.Errorf("Format: %q", s)
-				}
 			}
-			if f.Lines != nil {
-				n := 0
-				for _, in := range f.Code.Instrs {
-					if in.Op == OpLine {
-						n++
-					}
-				}
-				if n != int(f.Lines.Count) {
-					t.Errorf("%d line instructions, the Line chunk says %d", n, f.Lines.Count)
-				}
+			var got []string
+			for _, l := range f.Literals {
+				got = append(got, l.String())
 			}
-			var buf bytes.Buffer
-			if err := f.WriteListing(&buf); err != nil {
-				t.Fatal(err)
-			}
-			if !strings.Contains(buf.String(), "{function, module_info, 0, ") {
-				t.Errorf("listing has no module_info/0:\n%s", buf.String())
+			slices.Sort(got)
+			if want := slices.Sorted(slices.Values(lits)); !slices.Equal(got, want) {
+				t.Errorf("literals\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 			}
 		})
 	}

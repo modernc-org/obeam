@@ -47,9 +47,11 @@ install beside it. Either:
 To compile programs of your own you also need Erlang/OTP's `erlc`, and for
 Elixir `elixirc`. OctoBeam is built and tested with OTP 27.3 and Elixir 1.18.3,
 which is what Debian 13 has: `sudo apt install erlang-base`, and `elixir`.
-Elsewhere, see [erlang.org](https://www.erlang.org/downloads). A `.beam` file
-of another OTP release may use an instruction OctoBeam does not know yet, and
-`obeam` then says which.
+Elsewhere, see [erlang.org](https://www.erlang.org/downloads). `obeam` also
+reads what OTP 28 and 29 write: the corpus compiled by OTP 28.5 and 29.1 runs
+as under their own `erl`. A `.beam` file may use an instruction OctoBeam does
+not know yet, OTP 29's `bif3` and native records' among them, and `obeam`
+then says which.
 
 ## Getting started, step by step
 
